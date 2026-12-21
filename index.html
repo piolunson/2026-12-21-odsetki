@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odsetki — kalkulator odsetek ustawowych</title>
+  <meta name="description" content="Kalkulator odsetek ustawowych za opóźnienie, kapitałowych i w transakcjach handlowych. Liczy dzień po dniu, ze zmianami stopy NBP.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1eb">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121411">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6b4a'/%3E%3Cpath d='M9 21.5V10.5h2.2v8.6h7.3v2.4H9z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <p class="eyebrow">Kalkulator · Polska</p>
+      <h1>Odsetki</h1>
+      <p class="lede">Ile dopłacić za spóźnioną fakturę albo dług. Stawka zmienia się razem ze stopą NBP, a rok odsetkowy ma 365 dni.</p>
+    </header>
+
+    <section class="chips" aria-label="Stawki obowiązujące dziś">
+      <h2 class="visually-hidden">Aktualne stawki</h2>
+      <ul id="chips"></ul>
+    </section>
+
+    <form id="form" class="card" novalidate>
+      <div class="grid">
+        <div class="field">
+          <label for="amount">Kwota świadczenia</label>
+          <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="10000" aria-describedby="amount-hint">
+          <p id="amount-hint" class="hint">Złote i grosze, np. 3650 albo 10 000,50.</p>
+        </div>
+        <div class="field">
+          <label for="label">Opis <span class="opt">(opcjonalnie)</span></label>
+          <input id="label" name="label" maxlength="80" autocomplete="off" placeholder="FV 12/2026">
+        </div>
+        <div class="field">
+          <label for="due">Termin płatności</label>
+          <input id="due" name="due" type="date" required min="2016-01-01" max="2100-12-31">
+        </div>
+        <div class="field">
+          <label for="paid">Data zapłaty</label>
+          <div class="inline">
+            <input id="paid" name="paid" type="date" required min="2016-01-01" max="2100-12-31">
+            <button type="button" id="today" class="ghost">Dziś</button>
+          </div>
+        </div>
+        <div class="field span">
+          <label for="kind">Rodzaj odsetek</label>
+          <select id="kind" name="kind">
+            <option value="delay">Ustawowe za opóźnienie (NBP + 5,5 pkt)</option>
+            <option value="capital">Ustawowe kapitałowe (NBP + 3,5 pkt)</option>
+            <option value="maxDelay">Maksymalne za opóźnienie (2 × za opóźnienie)</option>
+            <option value="maxCapital">Maksymalne kapitałowe (2 × ustawowe)</option>
+            <option value="trade">Transakcje handlowe (półrocze + 10 pkt)</option>
+            <option value="health">Publiczny podmiot leczniczy (+ 8 pkt)</option>
+            <option value="custom">Własna stawka roczna</option>
+          </select>
+        </div>
+        <div class="field span hidden" id="custom-wrap">
+          <label for="custom">Stawka roczna (%)</label>
+          <input id="custom" name="custom" inputmode="decimal" value="9,25" aria-describedby="custom-hint">
+          <p id="custom-hint" class="hint">Stała przez cały okres. Nie podąża za zmianami NBP.</p>
+        </div>
+      </div>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="submit" class="primary">Policz</button>
+        <button type="button" id="save" class="ghost" disabled>Zapisz szkic</button>
+      </div>
+    </form>
+
+    <section id="result" class="card result" aria-live="polite" hidden></section>
+
+    <section class="card" id="saved-card">
+      <div class="row-head">
+        <h2>Zapisane szkice</h2>
+        <button type="button" id="clear-saved" class="text" hidden>Wyczyść</button>
+      </div>
+      <p id="saved-empty" class="hint">Szkice zostają tylko w tej przeglądarce.</p>
+      <ul id="saved" class="saved"></ul>
+    </section>
+
+    <details class="card rates">
+      <summary>Stopy NBP wbudowane w kalkulator</summary>
+      <p class="hint">Odsetki ustawowe i za opóźnienie zmieniają się w dniu nowej stopy. W transakcjach handlowych stopa z 1 stycznia obowiązuje do 30 czerwca, a stopa z 1 lipca do 31 grudnia.</p>
+      <div class="table-wrap">
+        <table>
+          <caption class="visually-hidden">Historia stopy referencyjnej NBP od 2016</caption>
+          <thead>
+            <tr>
+              <th scope="col">Od</th>
+              <th scope="col">NBP</th>
+              <th scope="col">Za opóźnienie</th>
+              <th scope="col">Kapitałowe</th>
+            </tr>
+          </thead>
+          <tbody id="rate-body"></tbody>
+        </table>
+      </div>
+      <form id="rate-form" class="rate-form">
+        <h3>Dodaj późniejszą zmianę</h3>
+        <p class="hint">Gdy RPP ogłosi nową stopę, wpisz ją tutaj. Zostanie w tej przeglądarce i wejdzie do liczenia.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="rate-date">Obowiązuje od</label>
+            <input id="rate-date" type="date" required min="2016-01-01" max="2100-12-31">
+          </div>
+          <div class="field">
+            <label for="rate-value">Stopa referencyjna (%)</label>
+            <input id="rate-value" inputmode="decimal" required placeholder="3,50">
+          </div>
+        </div>
+        <p id="rate-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" class="ghost">Dodaj stopę</button>
+          <button type="button" id="rate-reset" class="text">Przywróć wbudowane</button>
+        </div>
+        <ul id="extra-rates" class="extras"></ul>
+      </form>
+    </details>
+
+    <footer class="note">
+      <p>To narzędzie pomocnicze, nie porada prawna. Odsetki liczone są od dnia następującego po terminie do dnia zapłaty włącznie, przy roku 365 dni — także w latach przestępnych. Sobót i świąt nie przesuwamy: liczy się data, którą wpiszesz. Rekompensata 40, 70 lub 100 euro (art. 10 ustawy o przeciwdziałaniu nadmiernym opóźnieniom) jest jednorazowa i osobna od odsetek. Jej równowartość w złotych bierzemy ze średniego kursu euro NBP z ostatniego dnia roboczego miesiąca poprzedzającego miesiąc wymagalności.</p>
+    </footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
